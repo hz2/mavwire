@@ -33,6 +33,22 @@ pub fn checksum(header_and_payload: &[u8], crc_extra: u8) -> u16 {
     accumulate_byte(crc, crc_extra)
 }
 
+// The loop in checksum() has a compile-time-fixed trip count (the array
+// length below), so CBMC can unwind it automatically -- no #[kani::unwind]
+// needed (that's only required for a loop whose trip count is data-
+// dependent rather than fixed at compile time).
+#[cfg(kani)]
+mod kani_proofs {
+    use super::checksum;
+
+    #[kani::proof]
+    fn checksum_never_panics() {
+        let data: [u8; 16] = kani::any();
+        let crc_extra: u8 = kani::any();
+        let _ = checksum(&data, crc_extra);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

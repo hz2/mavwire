@@ -286,6 +286,87 @@ pub fn encode_v2(
     Ok(total)
 }
 
+// Frame::parse bounds-checks buf.len() against the header's own declared
+// length before ever slicing, so it never panics regardless of buffer
+// size -- a small fixed-size symbolic buffer still exercises every branch
+// (CBMC explores all possible values of the length/magic bytes within it,
+// including ones where that same small buffer is exactly long enough to
+// parse successfully). encode_v2's own trailing-zero-strip loop has a
+// compile-time-fixed trip count (the payload array's length), so it needs
+// no #[kani::unwind] -- but it then calls crc::checksum with a *slice*
+// whose length is computed at runtime from that strip (data-dependent, not
+// knowable at compile time the way a fixed-array call site is), so any
+// proof that goes through encode_v2 does need an explicit unwind bound for
+// checksum's internal loop. Omitting this the first time around made
+// CBMC unwind past 1000 iterations rather than stopping at the true
+// (single-digit) bound, chewing through 30+ minutes of CPU with no result.
+#[cfg(kani)]
+mod kani_proofs {
+    use super::{Frame, encode_v2};
+
+    #[kani::proof]
+    fn parse_never_panics() {
+        let buf: [u8; 16] = kani::any();
+        let _ = Frame::parse(&buf);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(20)]
+    fn encode_v2_never_panics() {
+        let mut buf = [0u8; super::MAX_V2_FRAME_LEN];
+        let payload: [u8; 8] = kani::any();
+        let system_id: u8 = kani::any();
+        let component_id: u8 = kani::any();
+        let sequence: u8 = kani::any();
+        let message_id: u32 = kani::any();
+        let crc_extra: u8 = kani::any();
+        let _ = encode_v2(
+            &mut buf,
+            system_id,
+            component_id,
+            sequence,
+            message_id,
+            &payload,
+            crc_extra,
+        );
+    }
+
+    // A 1-byte payload and a message_id pre-constrained to the 24 bits a
+    // real v2 frame actually carries (dropping the truncation-of-a-wider-
+    // value edge case, covered instead by a plain unit test below) keeps
+    // this tractable for CBMC.
+    #[kani::proof]
+    #[kani::unwind(13)]
+    fn encode_then_parse_round_trips() {
+        let mut buf = [0u8; super::MAX_V2_FRAME_LEN];
+        let payload: [u8; 1] = kani::any();
+        let system_id: u8 = kani::any();
+        let component_id: u8 = kani::any();
+        let sequence: u8 = kani::any();
+        let message_id: u32 = kani::any();
+        kani::assume(message_id <= 0x00FF_FFFF);
+        let crc_extra: u8 = kani::any();
+
+        let n = encode_v2(
+            &mut buf,
+            system_id,
+            component_id,
+            sequence,
+            message_id,
+            &payload,
+            crc_extra,
+        )
+        .unwrap();
+
+        let frame = Frame::parse(&buf[..n]).unwrap();
+        assert_eq!(frame.system_id(), system_id);
+        assert_eq!(frame.component_id(), component_id);
+        assert_eq!(frame.sequence(), sequence);
+        assert_eq!(frame.message_id(), message_id);
+        assert!(frame.verify_checksum(crc_extra));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,6 +473,14 @@ mod tests {
         assert_eq!(frame.message_id(), 12345);
         assert_eq!(frame.payload(), &payload);
         assert!(frame.verify_checksum(200));
+    }
+
+    #[test]
+    fn encode_v2_truncates_a_message_id_wider_than_24_bits() {
+        let mut buf = [0u8; MAX_V2_FRAME_LEN];
+        let n = encode_v2(&mut buf, 1, 1, 0, 0xAB00_1234, &[0], 0).unwrap();
+        let frame = Frame::parse(&buf[..n]).unwrap();
+        assert_eq!(frame.message_id(), 0x00_1234);
     }
 
     #[test]
