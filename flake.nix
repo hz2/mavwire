@@ -43,7 +43,18 @@
         msrvToolchain = pkgs.rust-bin.stable."1.87.0".default;
         craneLibMsrv = (crane.mkLib pkgs).overrideToolchain msrvToolchain;
 
-        src = craneLib.cleanCargoSource ./.;
+        # cleanCargoSource only keeps Rust/Cargo-relevant files; the FFI
+        # crate also needs its checked-in header, cbindgen config, and C
+        # smoke test present for the header-diff and ffi-smoke-test checks.
+        src = pkgs.lib.fileset.toSource {
+          root = ./.;
+          fileset = pkgs.lib.fileset.unions [
+            (craneLib.fileset.commonCargoSources ./.)
+            ./crates/mavwire-ffi/include
+            ./crates/mavwire-ffi/cbindgen.toml
+            ./crates/mavwire-ffi/tests
+          ];
+        };
 
         commonArgs = {
           inherit src;
@@ -72,15 +83,29 @@
             doCheck = false;
           }
         );
+
+        mavwire-ffi = craneLib.buildPackage (
+          commonArgs
+          // {
+            inherit cargoArtifacts;
+            pname = "mavwire-ffi";
+            cargoExtraArgs = "-p mavwire-ffi";
+            doCheck = false;
+            postInstall = ''
+              mkdir -p $out/include
+              cp crates/mavwire-ffi/include/mavwire.h $out/include/
+            '';
+          }
+        );
       in
       {
         packages = {
           default = mavwire-cli;
-          inherit mavwire-cli mavwire;
+          inherit mavwire-cli mavwire mavwire-ffi;
         };
 
         checks = {
-          inherit mavwire-cli mavwire;
+          inherit mavwire-cli mavwire mavwire-ffi;
 
           tests = craneLib.cargoTest (commonArgs // { inherit cargoArtifacts; });
 
@@ -114,6 +139,48 @@
               inherit cargoArtifacts;
               pnameSuffix = "-nostd-verify";
               buildPhaseCargoCommand = "cargo build -p mavwire --target thumbv7em-none-eabi";
+              installPhaseCommand = "mkdir -p $out";
+            }
+          );
+
+          # Regenerates the C header with the pinned cbindgen version and
+          # fails if it differs from the checked-in
+          # crates/mavwire-ffi/include/mavwire.h, catching drift between
+          # the Rust FFI surface and the committed header (mirrors
+          # rustls-ffi's CI check).
+          header-diff = craneLib.mkCargoDerivation (
+            commonArgs
+            // {
+              inherit cargoArtifacts;
+              pnameSuffix = "-header-diff";
+              nativeBuildInputs = [ pkgs.rust-cbindgen ];
+              buildPhaseCargoCommand = ''
+                cbindgen --config crates/mavwire-ffi/cbindgen.toml --crate mavwire-ffi --output generated-mavwire.h
+                diff -u crates/mavwire-ffi/include/mavwire.h generated-mavwire.h
+              '';
+              installPhaseCommand = "mkdir -p $out";
+            }
+          );
+
+          # Builds the FFI staticlib, compiles crates/mavwire-ffi/tests/smoke.c
+          # against the committed header and links it statically, then runs
+          # it. Proves the header and the compiled library agree with each
+          # other (ABI-compatible) and that decoding actually produces
+          # correct field values from C, not just that it links.
+          ffi-smoke-test = craneLib.mkCargoDerivation (
+            commonArgs
+            // {
+              inherit cargoArtifacts;
+              pnameSuffix = "-ffi-smoke-test";
+              buildPhaseCargoCommand = ''
+                cargo build -p mavwire-ffi --release
+                $CC -Wall -Wextra -Werror -o ffi_smoke \
+                  crates/mavwire-ffi/tests/smoke.c \
+                  -I crates/mavwire-ffi/include \
+                  target/release/libmavwire_ffi.a \
+                  -lpthread -ldl -lm
+                ./ffi_smoke
+              '';
               installPhaseCommand = "mkdir -p $out";
             }
           );

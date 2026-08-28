@@ -1,0 +1,42 @@
+[package]
+name = "mavwire-ffi"
+description = "C FFI bindings for the mavwire MAVLink v1/v2 decoder"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/mavwire-ffi"
+readme = "../../README.md"
+keywords = ["mavlink", "ffi", "drone", "c", "telemetry"]
+categories = ["external-ffi-bindings", "parser-implementations"]
+
+[lints]
+workspace = true
+
+[lib]
+name = "mavwire_ffi"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+mavwire = { path = "../mavwire", version = "0.1.0" }
+
+# Metadata consumed by `cargo capi` (https://github.com/lu-zero/cargo-c) for
+# consumers who want a polished, pkg-config-discoverable C library (headers
+# installed as <prefix>/include/mavwire.h, library as libmavwire.{so,a}).
+# Not required for local development: `cargo build -p mavwire-ffi` alone
+# already produces a usable libmavwire_ffi.{a,so} plus the checked-in
+# include/mavwire.h.
+[package.metadata.capi.header]
+name = "mavwire"
+subdirectory = false
+generation = false
+
+[package.metadata.capi.library]
+name = "mavwire"
+
+[package.metadata.capi.pkg_config]
+name = "mavwire"
+filename = "mavwire"
