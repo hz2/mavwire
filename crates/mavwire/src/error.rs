@@ -53,20 +53,44 @@ impl fmt::Display for FrameError {
 
 impl core::error::Error for FrameError {}
 
+/// Errors from decoding a frame's payload into a typed [`crate::message::MavMessage`].
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageError {
+    /// The frame's message ID didn't match any message this crate decodes.
+    UnknownMessageId(u32),
+    /// The frame's checksum didn't match the one computed using this
+    /// message's `crc_extra` byte.
+    ChecksumMismatch,
+}
+
+impl fmt::Display for MessageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownMessageId(id) => write!(f, "unknown/undecoded message id: {id}"),
+            Self::ChecksumMismatch => write!(f, "checksum mismatch"),
+        }
+    }
+}
+
+impl core::error::Error for MessageError {}
+
 /// Top-level error type composing every layer, for `?`-based error
-/// propagation. Currently only wraps [`FrameError`]; will grow a `Message`
-/// variant once message decoding is implemented.
+/// propagation.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MavError {
     /// Error in the frame layer (magic byte, length, signing).
     Frame(FrameError),
+    /// Error in the message layer (unknown message ID, checksum mismatch).
+    Message(MessageError),
 }
 
 impl fmt::Display for MavError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Frame(e) => write!(f, "{e}"),
+            Self::Message(e) => write!(f, "{e}"),
         }
     }
 }
@@ -76,5 +100,11 @@ impl core::error::Error for MavError {}
 impl From<FrameError> for MavError {
     fn from(e: FrameError) -> Self {
         Self::Frame(e)
+    }
+}
+
+impl From<MessageError> for MavError {
+    fn from(e: MessageError) -> Self {
+        Self::Message(e)
     }
 }
