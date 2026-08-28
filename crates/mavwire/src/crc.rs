@@ -5,7 +5,7 @@
 //! Ported byte-for-byte from `pymavlink`'s own `x25crc_slow`
 //! (`pymavlink/generator/mavcrc.py`, itself based on the reference `MAVLink`
 //! C library's `checksum.h`): a bit-shift accumulator, no lookup table
-//! needed (unlike `squitter`'s CRC-24, which does use one).
+//! needed.
 
 const INITIAL: u16 = 0xFFFF;
 

@@ -1,7 +1,6 @@
 //! A fixed-capacity, NUL-padded text field, as carried by `PARAM_VALUE`'s
 //! `param_id` and `STATUSTEXT`'s `text`.
 //!
-//! Unlike `squitter`'s six-bit callsign alphabet (space/`#`-padded),
 //! `MAVLink` char arrays are plain ASCII/UTF-8, NUL-padded to their
 //! declared width (confirmed against `pymavlink`'s own `struct.pack`
 //! behavior, which zero-pads a short byte string to the field width).

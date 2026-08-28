@@ -1,10 +1,10 @@
 //! Command-line demo decoder for `mavwire`.
 //!
 //! Reads a raw `MAVLink` v1/v2 byte stream from a file (or stdin) and
-//! prints each decoded message. Unlike `squitter`'s line-oriented hex
-//! input, `MAVLink` is a binary stream that may contain several frames
-//! back-to-back (or garbage between them), so this walks the buffer frame
-//! by frame, resyncing one byte at a time on anything that doesn't parse.
+//! prints each decoded message. `MAVLink` is a binary stream that may
+//! contain several frames back-to-back (or garbage between them), so this
+//! walks the buffer frame by frame, resyncing one byte at a time on
+//! anything that doesn't parse.
 
 use std::fs::File;
 use std::io::{self, Read};

@@ -1,9 +1,8 @@
 //! Raw `MAVLink` v1/v2 frame parsing and v2 encoding.
 //!
-//! Unlike `squitter`'s fixed-size 112-bit DF17 frame, a `MAVLink` frame is
-//! variable-length (0-255 byte payload, plus an optional 13-byte v2
-//! signature), so [`Frame`] borrows its bytes from the caller rather than
-//! owning a fixed-size array.
+//! A `MAVLink` frame is variable-length (0-255 byte payload, plus an
+//! optional 13-byte v2 signature), so [`Frame`] borrows its bytes from the
+//! caller rather than owning a fixed-size array.
 //!
 //! Checksum verification needs the message's `crc_extra` byte (see
 //! [`crate::crc`]), which this layer doesn't know - only the message layer,
