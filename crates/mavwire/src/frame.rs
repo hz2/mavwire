@@ -194,6 +194,15 @@ impl<'a> Frame<'a> {
         self.checksum
     }
 
+    /// This frame's total length in bytes (header + payload + checksum),
+    /// i.e. how far to advance past it in a byte stream containing more
+    /// than one frame. Never `0` (a parsed frame is always at least 8
+    /// bytes), so there's no `is_empty` counterpart.
+    #[must_use]
+    pub const fn byte_len(&self) -> usize {
+        1 + self.header_and_payload.len() + 2
+    }
+
     /// Verifies this frame's checksum given the transmitted message's
     /// `crc_extra` byte (only the message layer, which knows how to map
     /// [`Self::message_id`] to a `crc_extra`, can supply this).
@@ -383,5 +392,14 @@ mod tests {
         assert_eq!(frame.message_id(), 12345);
         assert_eq!(frame.payload(), &payload);
         assert!(frame.verify_checksum(200));
+    }
+
+    #[test]
+    fn byte_len_matches_the_bytes_actually_consumed() {
+        let mut buf = [0u8; MAX_V2_FRAME_LEN];
+        let payload = [1u8, 2, 3, 4, 5];
+        let n = encode_v2(&mut buf, 1, 1, 0, 12345, &payload, 200).unwrap();
+        let frame = Frame::parse(&buf[..n]).unwrap();
+        assert_eq!(frame.byte_len(), n);
     }
 }
