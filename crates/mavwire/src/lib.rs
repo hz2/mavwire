@@ -68,7 +68,9 @@ mod tests {
             buf[i] = u8::from_str_radix(core::str::from_utf8(chunk).unwrap(), 16).unwrap();
         }
         let msg = decode(&buf[..hex.len() / 2]).unwrap();
-        let MavMessage::Heartbeat(hb) = msg;
+        let MavMessage::Heartbeat(hb) = msg else {
+            panic!("expected Heartbeat");
+        };
         assert_eq!(hb.mavlink_version, 3);
     }
 

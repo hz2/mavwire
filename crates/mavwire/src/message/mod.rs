@@ -1,10 +1,22 @@
 //! Message-id-dispatched decoding/encoding of a frame's payload into a
 //! typed [`MavMessage`].
 
+mod attitude;
+mod global_position_int;
+mod gps_raw_int;
 mod heartbeat;
 mod payload;
+mod rc_channels;
+mod sys_status;
+mod vfr_hud;
 
+pub use attitude::Attitude;
+pub use global_position_int::GlobalPositionInt;
+pub use gps_raw_int::GpsRawInt;
 pub use heartbeat::Heartbeat;
+pub use rc_channels::RcChannels;
+pub use sys_status::SysStatus;
+pub use vfr_hud::VfrHud;
 
 use crate::error::MessageError;
 use crate::frame::Frame;
@@ -12,11 +24,26 @@ use crate::frame::Frame;
 /// A decoded `MAVLink` message, one variant per supported message id.
 ///
 /// `#[non_exhaustive]`: more message ids will be added.
+///
+/// Does not derive `Eq` (only `PartialEq`): [`Attitude`] and [`VfrHud`]
+/// carry `f32` fields, and `f32` has no total order (`NaN`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum MavMessage {
     /// HEARTBEAT (id 0).
     Heartbeat(Heartbeat),
+    /// `SYS_STATUS` (id 1).
+    SysStatus(SysStatus),
+    /// `GPS_RAW_INT` (id 24).
+    GpsRawInt(GpsRawInt),
+    /// ATTITUDE (id 30).
+    Attitude(Attitude),
+    /// `GLOBAL_POSITION_INT` (id 33).
+    GlobalPositionInt(GlobalPositionInt),
+    /// `RC_CHANNELS` (id 65).
+    RcChannels(RcChannels),
+    /// `VFR_HUD` (id 74).
+    VfrHud(VfrHud),
 }
 
 impl MavMessage {
@@ -26,6 +53,12 @@ impl MavMessage {
     pub const fn crc_extra(message_id: u32) -> Option<u8> {
         match message_id {
             heartbeat::ID => Some(heartbeat::CRC_EXTRA),
+            sys_status::ID => Some(sys_status::CRC_EXTRA),
+            gps_raw_int::ID => Some(gps_raw_int::CRC_EXTRA),
+            attitude::ID => Some(attitude::CRC_EXTRA),
+            global_position_int::ID => Some(global_position_int::CRC_EXTRA),
+            rc_channels::ID => Some(rc_channels::CRC_EXTRA),
+            vfr_hud::ID => Some(vfr_hud::CRC_EXTRA),
             _ => None,
         }
     }
@@ -44,8 +77,17 @@ impl MavMessage {
         if !frame.verify_checksum(crc_extra) {
             return Err(MessageError::ChecksumMismatch);
         }
+        let payload = frame.payload();
         match message_id {
-            heartbeat::ID => Ok(Self::Heartbeat(Heartbeat::decode(frame.payload()))),
+            heartbeat::ID => Ok(Self::Heartbeat(Heartbeat::decode(payload))),
+            sys_status::ID => Ok(Self::SysStatus(SysStatus::decode(payload))),
+            gps_raw_int::ID => Ok(Self::GpsRawInt(GpsRawInt::decode(payload))),
+            attitude::ID => Ok(Self::Attitude(Attitude::decode(payload))),
+            global_position_int::ID => {
+                Ok(Self::GlobalPositionInt(GlobalPositionInt::decode(payload)))
+            }
+            rc_channels::ID => Ok(Self::RcChannels(RcChannels::decode(payload))),
+            vfr_hud::ID => Ok(Self::VfrHud(VfrHud::decode(payload))),
             other => Err(MessageError::UnknownMessageId(other)),
         }
     }
@@ -74,6 +116,60 @@ impl MavMessage {
                 &m.encode(),
                 heartbeat::CRC_EXTRA,
             ),
+            Self::SysStatus(m) => crate::frame::encode_v2(
+                buf,
+                system_id,
+                component_id,
+                sequence,
+                sys_status::ID,
+                &m.encode(),
+                sys_status::CRC_EXTRA,
+            ),
+            Self::GpsRawInt(m) => crate::frame::encode_v2(
+                buf,
+                system_id,
+                component_id,
+                sequence,
+                gps_raw_int::ID,
+                &m.encode(),
+                gps_raw_int::CRC_EXTRA,
+            ),
+            Self::Attitude(m) => crate::frame::encode_v2(
+                buf,
+                system_id,
+                component_id,
+                sequence,
+                attitude::ID,
+                &m.encode(),
+                attitude::CRC_EXTRA,
+            ),
+            Self::GlobalPositionInt(m) => crate::frame::encode_v2(
+                buf,
+                system_id,
+                component_id,
+                sequence,
+                global_position_int::ID,
+                &m.encode(),
+                global_position_int::CRC_EXTRA,
+            ),
+            Self::RcChannels(m) => crate::frame::encode_v2(
+                buf,
+                system_id,
+                component_id,
+                sequence,
+                rc_channels::ID,
+                &m.encode(),
+                rc_channels::CRC_EXTRA,
+            ),
+            Self::VfrHud(m) => crate::frame::encode_v2(
+                buf,
+                system_id,
+                component_id,
+                sequence,
+                vfr_hud::ID,
+                &m.encode(),
+                vfr_hud::CRC_EXTRA,
+            ),
         }
     }
 }
@@ -92,7 +188,9 @@ mod tests {
         }
         let frame = Frame::parse(&buf[..hex.len() / 2]).unwrap();
         let msg = MavMessage::decode(&frame).unwrap();
-        let MavMessage::Heartbeat(hb) = msg;
+        let MavMessage::Heartbeat(hb) = msg else {
+            panic!("expected Heartbeat");
+        };
         assert_eq!(hb.mav_type, 2);
         assert_eq!(hb.mavlink_version, 3);
     }
