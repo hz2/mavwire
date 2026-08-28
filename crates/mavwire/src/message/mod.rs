@@ -241,6 +241,10 @@ mod tests {
 // zero-extension logic in payload.rs against arbitrary truncation lengths.
 #[cfg(test)]
 mod proptests {
+    extern crate std;
+
+    use std::vec;
+
     use proptest::prelude::*;
 
     use super::MavMessage;
@@ -254,18 +258,37 @@ mod proptests {
             }
         }
 
+        // Every known message id decodes successfully for *any* payload
+        // bytes: none of the 10 messages this crate supports have a field
+        // whose raw wire value can be "invalid" (every u8/u16/i32/f32 bit
+        // pattern is a legal, if perhaps meaningless, field value), so a
+        // correct crc_extra should always be enough to decode. This
+        // exercises every message's decode path, not just HEARTBEAT's,
+        // against arbitrary field values and arbitrary truncation points.
         #[test]
-        fn decode_never_panics_on_valid_heartbeat_ids_with_arbitrary_payload(
-            payload in prop::collection::vec(any::<u8>(), 0..20),
+        fn decode_succeeds_for_every_known_message_id_with_arbitrary_payload(
+            (message_id, crc_extra) in prop_oneof![
+                Just((super::heartbeat::ID, super::heartbeat::CRC_EXTRA)),
+                Just((super::sys_status::ID, super::sys_status::CRC_EXTRA)),
+                Just((super::gps_raw_int::ID, super::gps_raw_int::CRC_EXTRA)),
+                Just((super::attitude::ID, super::attitude::CRC_EXTRA)),
+                Just((super::global_position_int::ID, super::global_position_int::CRC_EXTRA)),
+                Just((super::rc_channels::ID, super::rc_channels::CRC_EXTRA)),
+                Just((super::vfr_hud::ID, super::vfr_hud::CRC_EXTRA)),
+                Just((super::param_value::ID, super::param_value::CRC_EXTRA)),
+                Just((super::command_long::ID, super::command_long::CRC_EXTRA)),
+                Just((super::command_ack::ID, super::command_ack::CRC_EXTRA)),
+                Just((super::statustext::ID, super::statustext::CRC_EXTRA)),
+            ],
+            payload in prop::collection::vec(any::<u8>(), 0..60),
             system_id: u8,
             component_id: u8,
             sequence: u8,
         ) {
             let mut buf = [0u8; crate::frame::MAX_V2_FRAME_LEN];
-            if let Ok(n) = crate::frame::encode_v2(&mut buf, system_id, component_id, sequence, super::heartbeat::ID, &payload, super::heartbeat::CRC_EXTRA) {
-                let frame = Frame::parse(&buf[..n]).unwrap();
-                let _ = MavMessage::decode(&frame);
-            }
+            let n = crate::frame::encode_v2(&mut buf, system_id, component_id, sequence, message_id, &payload, crc_extra).unwrap();
+            let frame = Frame::parse(&buf[..n]).unwrap();
+            prop_assert!(MavMessage::decode(&frame).is_ok());
         }
     }
 }
