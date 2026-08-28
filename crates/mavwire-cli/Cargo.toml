@@ -1,0 +1,26 @@
+[package]
+name = "mavwire-cli"
+description = "Command-line decoder for MAVLink v1/v2 telemetry streams, built on mavwire"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/mavwire-cli"
+readme = "../../README.md"
+keywords = ["mavlink", "drone", "telemetry", "cli", "embedded"]
+categories = ["command-line-utilities", "parser-implementations"]
+
+[[bin]]
+name = "mavwire"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+mavwire = { path = "../mavwire", version = "0.1.0" }
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"

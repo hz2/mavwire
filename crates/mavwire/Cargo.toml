@@ -1,0 +1,20 @@
+[package]
+name = "mavwire"
+description = "no_std, no_alloc parser and encoder for MAVLink v1/v2 telemetry messages"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/mavwire"
+readme = "../../README.md"
+keywords = ["mavlink", "drone", "telemetry", "no-std", "embedded"]
+categories = ["parser-implementations", "no-std", "embedded", "encoding"]
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest = "1"
