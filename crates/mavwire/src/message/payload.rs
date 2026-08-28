@@ -47,6 +47,14 @@ pub(crate) fn f32_at(payload: &[u8], offset: usize) -> f32 {
     f32::from_bits(u32_at(payload, offset))
 }
 
+/// Copies up to `N` bytes starting at `offset` into a fixed-size array,
+/// zero-filling anything past the end of `payload` (see the module docs).
+/// Used to read fixed-width char-array fields like `PARAM_VALUE`'s
+/// `param_id` (see [`super::text::FixedText`]).
+pub(crate) fn array_at<const N: usize>(payload: &[u8], offset: usize) -> [u8; N] {
+    bytes_at(payload, offset)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,5 +82,12 @@ mod tests {
     fn f32_at_reads_ieee754_bits() {
         let payload = 1.5f32.to_le_bytes();
         assert!((f32_at(&payload, 0) - 1.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn array_at_zero_extends_partial_overlap() {
+        let payload = [0xAA, 0xBB];
+        let arr: [u8; 4] = array_at(&payload, 1);
+        assert_eq!(arr, [0xBB, 0, 0, 0]);
     }
 }

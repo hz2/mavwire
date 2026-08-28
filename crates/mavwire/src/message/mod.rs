@@ -2,20 +2,30 @@
 //! typed [`MavMessage`].
 
 mod attitude;
+mod command_ack;
+mod command_long;
 mod global_position_int;
 mod gps_raw_int;
 mod heartbeat;
+mod param_value;
 mod payload;
 mod rc_channels;
+mod statustext;
 mod sys_status;
+mod text;
 mod vfr_hud;
 
 pub use attitude::Attitude;
+pub use command_ack::CommandAck;
+pub use command_long::CommandLong;
 pub use global_position_int::GlobalPositionInt;
 pub use gps_raw_int::GpsRawInt;
 pub use heartbeat::Heartbeat;
+pub use param_value::ParamValue;
 pub use rc_channels::RcChannels;
+pub use statustext::StatusText;
 pub use sys_status::SysStatus;
+pub use text::FixedText;
 pub use vfr_hud::VfrHud;
 
 use crate::error::MessageError;
@@ -25,8 +35,8 @@ use crate::frame::Frame;
 ///
 /// `#[non_exhaustive]`: more message ids will be added.
 ///
-/// Does not derive `Eq` (only `PartialEq`): [`Attitude`] and [`VfrHud`]
-/// carry `f32` fields, and `f32` has no total order (`NaN`).
+/// Does not derive `Eq` (only `PartialEq`): several variants carry `f32`
+/// fields, and `f32` has no total order (`NaN`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum MavMessage {
@@ -44,6 +54,14 @@ pub enum MavMessage {
     RcChannels(RcChannels),
     /// `VFR_HUD` (id 74).
     VfrHud(VfrHud),
+    /// `PARAM_VALUE` (id 22).
+    ParamValue(ParamValue),
+    /// `COMMAND_LONG` (id 76).
+    CommandLong(CommandLong),
+    /// `COMMAND_ACK` (id 77).
+    CommandAck(CommandAck),
+    /// `STATUSTEXT` (id 253).
+    StatusText(StatusText),
 }
 
 impl MavMessage {
@@ -59,6 +77,10 @@ impl MavMessage {
             global_position_int::ID => Some(global_position_int::CRC_EXTRA),
             rc_channels::ID => Some(rc_channels::CRC_EXTRA),
             vfr_hud::ID => Some(vfr_hud::CRC_EXTRA),
+            param_value::ID => Some(param_value::CRC_EXTRA),
+            command_long::ID => Some(command_long::CRC_EXTRA),
+            command_ack::ID => Some(command_ack::CRC_EXTRA),
+            statustext::ID => Some(statustext::CRC_EXTRA),
             _ => None,
         }
     }
@@ -88,6 +110,10 @@ impl MavMessage {
             }
             rc_channels::ID => Ok(Self::RcChannels(RcChannels::decode(payload))),
             vfr_hud::ID => Ok(Self::VfrHud(VfrHud::decode(payload))),
+            param_value::ID => Ok(Self::ParamValue(ParamValue::decode(payload))),
+            command_long::ID => Ok(Self::CommandLong(CommandLong::decode(payload))),
+            command_ack::ID => Ok(Self::CommandAck(CommandAck::decode(payload))),
+            statustext::ID => Ok(Self::StatusText(StatusText::decode(payload))),
             other => Err(MessageError::UnknownMessageId(other)),
         }
     }
@@ -106,70 +132,34 @@ impl MavMessage {
         component_id: u8,
         sequence: u8,
     ) -> Result<usize, crate::error::FrameError> {
+        // One line per variant instead of a full crate::frame::encode_v2(..)
+        // call each: every arm passes the same five leading arguments, only
+        // the module (for ID/CRC_EXTRA) and the message value differ.
+        macro_rules! encode {
+            ($module:ident, $m:expr) => {
+                crate::frame::encode_v2(
+                    buf,
+                    system_id,
+                    component_id,
+                    sequence,
+                    $module::ID,
+                    &$m.encode(),
+                    $module::CRC_EXTRA,
+                )
+            };
+        }
         match self {
-            Self::Heartbeat(m) => crate::frame::encode_v2(
-                buf,
-                system_id,
-                component_id,
-                sequence,
-                heartbeat::ID,
-                &m.encode(),
-                heartbeat::CRC_EXTRA,
-            ),
-            Self::SysStatus(m) => crate::frame::encode_v2(
-                buf,
-                system_id,
-                component_id,
-                sequence,
-                sys_status::ID,
-                &m.encode(),
-                sys_status::CRC_EXTRA,
-            ),
-            Self::GpsRawInt(m) => crate::frame::encode_v2(
-                buf,
-                system_id,
-                component_id,
-                sequence,
-                gps_raw_int::ID,
-                &m.encode(),
-                gps_raw_int::CRC_EXTRA,
-            ),
-            Self::Attitude(m) => crate::frame::encode_v2(
-                buf,
-                system_id,
-                component_id,
-                sequence,
-                attitude::ID,
-                &m.encode(),
-                attitude::CRC_EXTRA,
-            ),
-            Self::GlobalPositionInt(m) => crate::frame::encode_v2(
-                buf,
-                system_id,
-                component_id,
-                sequence,
-                global_position_int::ID,
-                &m.encode(),
-                global_position_int::CRC_EXTRA,
-            ),
-            Self::RcChannels(m) => crate::frame::encode_v2(
-                buf,
-                system_id,
-                component_id,
-                sequence,
-                rc_channels::ID,
-                &m.encode(),
-                rc_channels::CRC_EXTRA,
-            ),
-            Self::VfrHud(m) => crate::frame::encode_v2(
-                buf,
-                system_id,
-                component_id,
-                sequence,
-                vfr_hud::ID,
-                &m.encode(),
-                vfr_hud::CRC_EXTRA,
-            ),
+            Self::Heartbeat(m) => encode!(heartbeat, m),
+            Self::SysStatus(m) => encode!(sys_status, m),
+            Self::GpsRawInt(m) => encode!(gps_raw_int, m),
+            Self::Attitude(m) => encode!(attitude, m),
+            Self::GlobalPositionInt(m) => encode!(global_position_int, m),
+            Self::RcChannels(m) => encode!(rc_channels, m),
+            Self::VfrHud(m) => encode!(vfr_hud, m),
+            Self::ParamValue(m) => encode!(param_value, m),
+            Self::CommandLong(m) => encode!(command_long, m),
+            Self::CommandAck(m) => encode!(command_ack, m),
+            Self::StatusText(m) => encode!(statustext, m),
         }
     }
 }
