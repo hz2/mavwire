@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/mavwire", "crates/mavwire-cli", "crates/mavwire-ffi"]
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.0"
