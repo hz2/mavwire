@@ -25,6 +25,10 @@ stacks (ArduPilot, PX4) and ground control stations.
 - **Formal verification** of the CRC and frame layer with
   [Kani](#formal-verification), not just tests.
 
+**Try it in your browser:** [hz2.github.io/mavwire](https://hz2.github.io/mavwire/):
+paste a MAVLink v1 or v2 frame and it is decoded locally by this crate compiled to
+WebAssembly. The page source and build script are in [`demo/`](demo).
+
 ## Crates
 
 | Crate | Description |
