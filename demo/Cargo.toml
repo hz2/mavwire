@@ -1,0 +1,16 @@
+[package]
+name = "mavwire-demo"
+version = "0.0.0"
+publish = false
+edition = "2024"
+description = "Browser demo: decodes one input with mavwire compiled to WebAssembly"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+mavwire = { path = "../crates/mavwire" }
+
+[profile.release]
+opt-level = "s"
+lto = true

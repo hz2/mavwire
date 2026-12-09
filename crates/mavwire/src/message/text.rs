@@ -6,7 +6,7 @@
 //! behavior, which zero-pads a short byte string to the field width).
 
 /// A `MAVLink` fixed-width, NUL-padded text field of `N` bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct FixedText<const N: usize> {
     buf: [u8; N],
 }
@@ -47,6 +47,13 @@ impl<const N: usize> FixedText<N> {
 impl<const N: usize> core::fmt::Display for FixedText<N> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+// debug shows the text, not the raw buffer
+impl<const N: usize> core::fmt::Debug for FixedText<N> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("FixedText").field(&self.as_str()).finish()
     }
 }
 
