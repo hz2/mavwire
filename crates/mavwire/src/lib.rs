@@ -89,3 +89,24 @@ mod tests {
         assert_eq!(decode(&buf[..n]).unwrap(), original);
     }
 }
+
+#[cfg(kani)]
+mod verification {
+    use super::*;
+
+    /// `decode` never panics on any buffer up to a full v2 frame
+    /// (`MAX_V2_FRAME_LEN`, 267 bytes). The checksum is replaced by its
+    /// verified contract, so the proof covers every checksum outcome.
+    #[kani::proof]
+    #[kani::stub_verified(crc::checksum)]
+    #[kani::unwind(270)]
+    fn decode_never_panics() {
+        let buf: [u8; frame::MAX_V2_FRAME_LEN] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= frame::MAX_V2_FRAME_LEN);
+        let r = decode(&buf[..len]);
+        kani::cover!(r.is_ok(), "some frame decodes");
+        kani::cover!(matches!(r, Ok(MavMessage::Heartbeat(_))), "a heartbeat decodes");
+        kani::cover!(matches!(r, Ok(MavMessage::ParamValue(_))), "a param value decodes");
+    }
+}

@@ -25,6 +25,9 @@ fn accumulate_byte(crc: u16, byte: u8) -> u16 {
 /// folding in the message's `crc_extra` byte last, matching `MAVLink`'s own
 /// `_pack`/parity check order.
 #[must_use]
+// the contract only states termination without panic, so callers proved
+// against it hold for every possible checksum value
+#[cfg_attr(kani, kani::ensures(|_crc: &u16| true))]
 pub fn checksum(header_and_payload: &[u8], crc_extra: u8) -> u16 {
     let mut crc = INITIAL;
     for &byte in header_and_payload {
@@ -39,7 +42,55 @@ pub fn checksum(header_and_payload: &[u8], crc_extra: u8) -> u16 {
 // dependent rather than fixed at compile time).
 #[cfg(kani)]
 mod kani_proofs {
-    use super::checksum;
+    use super::{accumulate_byte, checksum};
+
+    // over-approximates accumulate_byte by any value; sound because
+    // accumulate_byte_never_panics proves the real step always returns
+    fn any_step(_crc: u16, _byte: u8) -> u16 {
+        kani::any()
+    }
+
+    /// The per-byte step returns for every state and byte.
+    #[kani::proof]
+    fn accumulate_byte_never_panics() {
+        let _ = accumulate_byte(kani::any(), kani::any());
+    }
+
+    /// Every input up to a full v2 frame's header and payload (9 + 255
+    /// bytes) checks the contract that `decode` relies on, with the byte
+    /// step replaced by an arbitrary u16, which `accumulate_byte_never_panics`
+    /// shows is a sound abstraction for a function that only has to return.
+    #[kani::proof]
+    #[kani::stub(accumulate_byte, any_step)]
+    #[kani::unwind(266)]
+    fn tmp_symlen() {
+        const MAX: usize = 264;
+        let data = [0u8; MAX];
+        let len: usize = kani::any();
+        kani::assume(len <= MAX);
+        let _ = checksum(&data[..len], kani::any());
+    }
+
+    #[kani::proof]
+    #[kani::stub(accumulate_byte, any_step)]
+    #[kani::unwind(266)]
+    fn tmp_fixed() {
+        let data = [0u8; 264];
+        let _ = checksum(&data, kani::any());
+    }
+
+    #[kani::proof_for_contract(checksum)]
+    #[kani::stub(accumulate_byte, any_step)]
+    #[kani::unwind(266)]
+    #[kani::solver(kissat)]
+    fn checksum_contract() {
+        const MAX: usize = 9 + 255;
+        // byte values are irrelevant once the step is abstracted
+        let data = [0u8; MAX];
+        let len: usize = kani::any();
+        kani::assume(len <= MAX);
+        let _ = checksum(&data[..len], kani::any());
+    }
 
     #[kani::proof]
     fn checksum_never_panics() {
