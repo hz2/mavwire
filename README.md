@@ -9,7 +9,7 @@ A `no_std`, allocation-free parser and encoder for **MAVLink v1/v2**
 telemetry messages, the wire protocol used by most drone/autopilot flight
 stacks (ArduPilot, PX4) and ground control stations.
 
-- **Ten message types**, decode and encode: HEARTBEAT, SYS_STATUS,
+- **Eleven message types**, decode and encode: HEARTBEAT, SYS_STATUS,
   PARAM_VALUE, GPS_RAW_INT, ATTITUDE, GLOBAL_POSITION_INT, RC_CHANNELS,
   VFR_HUD, COMMAND_LONG, COMMAND_ACK, and STATUSTEXT. Every test fixture
   is a real captured frame, cross-checked against
@@ -119,7 +119,7 @@ CRC. Last run 2026-12-09, five minutes per target, no crashes:
 nix develop .#fuzz -c sh -c 'cd fuzz && cargo fuzz run decode_frame'
 ```
 
-This is testing, not proof. Kani below proves the bit layer; a proof that
+This is testing, not proof. Kani below proves the CRC and frame layer; a proof that
 the whole decoder never panics is tracked in
 [#1](https://github.com/hz2/mavwire/issues/1).
 
