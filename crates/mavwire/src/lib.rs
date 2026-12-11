@@ -54,6 +54,43 @@ pub fn encode_v2(
     Ok(message.encode_v2(buf, system_id, component_id, sequence)?)
 }
 
+// decode() is proven over every buffer up to MAX_LEN bytes with the checksum
+// loop replaced by the verified contract of crc::checksum.
+#[cfg(kani)]
+mod kani_proofs {
+    use super::decode;
+    use crate::error::{FrameError, MavError, MessageError};
+    use crate::MavMessage;
+
+    const MAX_LEN: usize = 32;
+
+    #[kani::proof]
+    #[kani::stub_verified(crate::crc::checksum)]
+    #[kani::unwind(34)]
+    fn decode_never_panics() {
+        let buf: [u8; MAX_LEN] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= MAX_LEN);
+        let r = decode(&buf[..len]);
+        kani::cover!(
+            matches!(r, Ok(MavMessage::Heartbeat(_))) && buf[0] == 0xFE,
+            "a v1 frame decodes"
+        );
+        kani::cover!(
+            matches!(r, Ok(MavMessage::Heartbeat(_))) && buf[0] == 0xFD,
+            "a v2 frame decodes"
+        );
+        kani::cover!(
+            matches!(r, Err(MavError::Message(MessageError::ChecksumMismatch))),
+            "a bad checksum is rejected"
+        );
+        kani::cover!(
+            matches!(r, Err(MavError::Frame(FrameError::UnknownMagicByte(_)))),
+            "an unknown magic byte is rejected"
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -9,6 +9,10 @@
 
 const INITIAL: u16 = 0xFFFF;
 
+// longest span a frame checksums: 9-byte v2 header (minus magic) + 255-byte payload
+#[cfg(kani)]
+const MAX_COVERED_LEN: usize = 264;
+
 #[allow(
     clippy::cast_possible_truncation,
     reason = "intentionally takes only the low byte of crc, matching pymavlink's `accum & 0xFF`"
@@ -25,27 +29,34 @@ fn accumulate_byte(crc: u16, byte: u8) -> u16 {
 /// folding in the message's `crc_extra` byte last, matching `MAVLink`'s own
 /// `_pack`/parity check order.
 #[must_use]
+#[cfg_attr(kani, kani::requires(header_and_payload.len() <= MAX_COVERED_LEN))]
 pub fn checksum(header_and_payload: &[u8], crc_extra: u8) -> u16 {
     let mut crc = INITIAL;
-    for &byte in header_and_payload {
-        crc = accumulate_byte(crc, byte);
+    // indexed rather than an iterator: Kani's contract checking is far
+    // cheaper over index reads than over slice-iterator pointer arithmetic
+    let mut i = 0;
+    while i < header_and_payload.len() {
+        crc = accumulate_byte(crc, header_and_payload[i]);
+        i += 1;
     }
     accumulate_byte(crc, crc_extra)
 }
 
-// The loop in checksum() has a compile-time-fixed trip count (the array
-// length below), so CBMC can unwind it automatically -- no #[kani::unwind]
-// needed (that's only required for a loop whose trip count is data-
-// dependent rather than fixed at compile time).
+// checksum() is verified once against its contract (every slice a frame can
+// checksum); the top-level decoder proof then uses that summary instead of
+// unrolling the loop. The trip count is data-dependent, hence the unwind bound.
 #[cfg(kani)]
 mod kani_proofs {
-    use super::checksum;
+    use super::{MAX_COVERED_LEN, checksum};
 
-    #[kani::proof]
-    fn checksum_never_panics() {
-        let data: [u8; 16] = kani::any();
+    #[kani::proof_for_contract(checksum)]
+    #[kani::unwind(266)]
+    fn checksum_contract() {
+        let data: [u8; MAX_COVERED_LEN] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= MAX_COVERED_LEN);
         let crc_extra: u8 = kani::any();
-        let _ = checksum(&data, crc_extra);
+        let _ = checksum(&data[..len], crc_extra);
     }
 }
 

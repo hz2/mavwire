@@ -119,9 +119,8 @@ CRC. Last run 2026-12-09, five minutes per target, no crashes:
 nix develop .#fuzz -c sh -c 'cd fuzz && cargo fuzz run decode_frame'
 ```
 
-This is testing, not proof. Kani below proves the CRC and frame layer; a proof that
-the whole decoder never panics is tracked in
-[#1](https://github.com/hz2/mavwire/issues/1).
+This is testing, not proof. Kani below proves the CRC, the frame layer and the
+top-level `decode`, within a stated input bound.
 
 ## Formal verification
 
@@ -131,10 +130,25 @@ bounded model checker for Rust. Where the test suite samples inputs,
 these harnesses (gated behind `#[cfg(kani)]`, so they add nothing to
 normal builds) prove properties over *every* input in a bounded space:
 
-- CRC computation never panics, for any input.
-- Frame parsing never panics on arbitrary bytes.
-- Encoding a v2 frame and parsing it back recovers the original message
-  id and payload exactly.
+- `crc::checksum` never panics on any slice up to 264 bytes, the longest span
+  a frame checksums (`checksum_contract`, a function-contract proof).
+- Frame parsing never panics on arbitrary bytes (`parse_never_panics`, 16-byte
+  buffers).
+- Encoding a v2 frame never panics (`encode_v2_never_panics`), and encoding then
+  parsing recovers the original ids and payload (`encode_then_parse_round_trips`).
+- The top-level `decode` never panics on any buffer of 0 to 32 bytes
+  (`decode_never_panics`). This runs the real frame parser and every message
+  decoder, but replaces `crc::checksum` with its verified contract
+  (`#[kani::stub_verified]`), so the checksum loop is not unrolled again.
+  `kani::cover!` checks confirm the proof is not vacuous: a v1 frame and a v2
+  frame decode to a message, a bad checksum is rejected, and an unknown magic
+  byte is rejected.
+
+Not covered: `decode` on buffers longer than 32 bytes (a 40-byte bound already
+exceeds a 3 GB budget), so long payloads such as a full-length `STATUSTEXT`
+(54 bytes) are only reached with a zero-stripped payload. The checksum contract
+is panic-freedom only; the CRC value itself is checked against `pymavlink` by
+unit tests, not proved.
 
 Kani requires its own toolchain download (a pinned nightly + CBMC), which
 needs network access and isn't run inside the hermetic Nix sandbox, so it's
@@ -143,8 +157,15 @@ a manual step rather than part of `nix flake check`:
 ```sh
 cargo install --locked kani-verifier
 cargo kani setup
-cargo kani -p mavwire
+cargo kani -p mavwire --harness checksum_contract
+cargo kani -p mavwire --harness decode_never_panics
 ```
+
+The contract and stubbing features are enabled in the workspace `Cargo.toml`
+(`[workspace.metadata.kani.unstable]`), so no extra flags are needed. Run one
+harness at a time: `decode_never_panics` takes about 90 s and stays under 3 GB,
+for example under `systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0`.
+Plain `cargo kani -p mavwire` runs every harness.
 
 ## License
 
