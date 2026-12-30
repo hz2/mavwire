@@ -59,8 +59,8 @@ pub fn encode_v2(
 #[cfg(kani)]
 mod kani_proofs {
     use super::decode;
-    use crate::error::{FrameError, MavError, MessageError};
     use crate::MavMessage;
+    use crate::error::{FrameError, MavError, MessageError};
 
     const MAX_LEN: usize = 32;
 
